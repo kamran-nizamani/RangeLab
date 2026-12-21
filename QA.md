@@ -1,3 +1,9 @@
+# RangeLab v0.4.0 on Windows
+
+70 checks passed (simulated Bluetooth and audio callbacks, output selection and range aggregation). The APK uses the same development certificate as v0.3.2. Signature schemes v2 and v3 and alignment verified. No measurement on a physical headset or sensor.
+
+SHA-256 9156e9983e9d75743248ac96af39725c2d304bd5456880c91f31e536e2a735f6
+
 # RangeLab v0.3.2 on Windows
 
 58 simulated checks passed. Development APK signed with the v0.3.1 key. No physical Android or range test yet.

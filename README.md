@@ -1,11 +1,19 @@
-# RangeLab v0.3.2 — Bluetooth listening and data-link research
+# RangeLab v0.4.0 — Bluetooth listening and data-link research
 
 Developer: Kamran Khan. Android 8.0 (API 26) or newer. Target Android 15 (API 35).
-[Download RangeLab-v0.3.2.apk](releases/RangeLab-v0.3.2.apk) · [Verify SHA-256](releases/SHA256SUMS)
+[Download RangeLab-v0.4.0.apk](releases/RangeLab-v0.4.0.apk) · [Verify SHA-256](releases/SHA256SUMS)
 
 The target of 500 m is experimental and there is no measured range gain yet.
 
 Adaptive BLE now restarts its signal count after a gap over six seconds or a change in transmit or receive PHY. The published APK uses the same development certificate as v0.3.1. Export your test results before uninstalling a previous version if Android refuses the update.
+
+## Pairing and range
+
+On Android 12 or newer, tap **Find & pair**, allow Nearby devices and select your device in pairing mode. Confirm Android's pairing prompt. Already paired? Use Bluetooth settings to connect it for media. Android 8–11 use system pairing. There is no background scan. Some accessories are discoverable only through manufacturer apps or system settings.
+
+Select **Audio walk** for headsets or speakers. In BLE lab, devices reporting an audio class or a common audio name now get a choice of audio testing or an explicit data connection. This is a hint, not proof of a device's capabilities.
+
+Use measured markers starting near the phone. Logbook separates audio observations by output name and phone position. It displays the farthest user-reported clear marker and nearest interruption. A repeatable observation needs at least three clear results at a marker closer than any recorded loss in the same group. Repeat mixed results, and avoid comparing different environments or devices with the same name. No range is inferred from signal strength or an empty log.
 
 ## Connection fixes
 
@@ -20,7 +28,7 @@ Audio walk refreshes the output list after pairing and waits up to six seconds f
 5. Stop and record karein. Listening result aur measured distance enter karein. Har marker par teen dafa repeat karein. Jahan repeatable failure ho wahan ruk jaein. Usi position ki jagah phone thora uncha karke experiment repeat karein.
 6. Logbook se Export CSV karein. Data research ke liye istemal hoga. Test ke dauran app foreground mein rakhna zaroori hai.
 
-## Adaptive BLE optimization (v0.3.2)
+## Adaptive BLE optimization (v0.4.0)
 
 A new opt-in controller policy operates only on the paired BLE GATT data link of compatible devices.
 
@@ -59,7 +67,7 @@ Read the primary references:
 
 ## Implementation
 
-Java, Android SDK, native Activity and views. AudioProbe uses AudioTrack and periodically confirms the selected output. After confirmation, a route change can cause a brief period of phone-speaker fallback before the next check. The user must listen and can discard invalid runs. Scope is foreground-only; a call or leaving the app stops the experiment. There is no service, firmware modification, root requirement, scanning, microphone or network access. Both Android Bluetooth permissions are limited to their relevant OS versions.
+Java, Android SDK, native Activity and views. AudioProbe uses AudioTrack and periodically confirms the selected output. After confirmation, a route change can cause a brief period of phone-speaker fallback before the next check. The user must listen and can discard invalid runs. Scope is foreground-only; a call or leaving the app stops the experiment. The foreground pairing screen uses Bluetooth discovery after a tap. A short address suffix helps distinguish similar nearby devices and is not logged. No microphone, network or location permissions are requested.
 
 BLE uses public GATT APIs only. It serializes requests and reads, closes on timed-out operations and ignores stale callbacks. It does not modify GATT characteristics. The CSV log contains local timestamps, test group labels (audio output product name or user-entered BLE label), manually measured distance, end reason, outcomes and observed PHY/RSSI. Names are local and included in the exported CSV; no Bluetooth MAC addresses are recorded. Choose a local file destination in the Android document picker to keep the export offline.
 
@@ -76,8 +84,8 @@ export ECJ_JAR=/path/to/ecj-3.37.0.jar
 ./build.sh
 python3 tests/test_analyze.py
 ```
-The APK is created at build/RangeLab-v0.3.2.apk. The build uses AAPT2, ECJ, D8, zipalign and apksigner, with no Gradle dependencies. The script creates a local development keystore when absent. The v0.3.2 APK was built on Windows with the v0.3.1 development certificate. Android requires the same signing key for an in-place update. Fresh CI builds generate separate certificates. Export your results before uninstalling a build with a different signature. Keep your own signing key private for subsequent builds. The included source omits private keys and generated intermediates.
+The APK is created at build/RangeLab-v0.4.0.apk. The build uses AAPT2, ECJ, D8, zipalign and apksigner, with no Gradle dependencies. The script creates a local development keystore when absent. The v0.4.0 APK was built on Windows with the v0.3.1 development certificate. Android requires the same signing key for an in-place update. Fresh CI builds generate separate certificates. Export your results before uninstalling a build with a different signature. Keep your own signing key private for subsequent builds. The included source omits private keys and generated intermediates.
 
 ## Verification extent
 
-The v0.3.2 build passed 58 simulated checks. APK signature, alignment and permissions were verified. The native UI and physical Bluetooth behavior still need handset testing. See [QA.md](QA.md).
+The v0.4.0 build passed 70 simulated checks. APK signature, alignment and permissions were verified. Physical Bluetooth behavior still needs handset testing. See [QA.md](QA.md).

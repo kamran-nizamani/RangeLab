@@ -29,6 +29,14 @@ public final class MainActivity extends Activity {
     TextView status,primary,detail,signal,readingCount,cap,history;
     Button run,base,coded,export,settings;
     boolean watching;
+    final Pairing pairing=new Pairing(this);
+    void connectHelp(){
+        new AlertDialog.Builder(this).setTitle("Pairing help")
+            .setMessage("1. Keep the device charged and near the phone. Disconnect it from other phones or laptops.\n\n2. Put it in pairing mode. For AirPods with a rear button, keep both buds in the open case and hold the button until the light flashes white.\n\n3. Tap Find & pair and choose your own device. Confirm the Android Pair prompt.\n\n4. Check Connected and Media audio in Bluetooth settings. Test a song, then return to Audio walk. BLE lab is for sensor data.")
+            .setPositiveButton("Find & pair",(d,i)->pairing.launch())
+            .setNeutralButton("Settings",(d,i)->bluetoothSettings())
+            .setNegativeButton("Close",null).show();
+    }
     final AudioDeviceCallback devices=new AudioDeviceCallback(){
         @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d){if(watching)refreshAudio();}
         @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] d){if(watching)refreshAudio();}
@@ -42,6 +50,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         if(!watching){try{manager.registerAudioDeviceCallback(devices,main);watching=true;}catch(RuntimeException ignored){}}
         if(tab==0)refreshAudio();else if(tab==1)inventory();
+        pairing.checkBond();
     }
     Switch adaptive;
     boolean syncingAdaptive;
@@ -168,7 +177,7 @@ public final class MainActivity extends Activity {
         }
         add(body,nav,18);
         if(n==0)buildAudio();else if(n==1)buildBle();else buildLogs();
-        TextView footer=text("Kamran Khan  /  v0.3.2  ·  Range research",12,MUTED,false);add(body,footer,22);
+        TextView footer=text("Kamran Khan  /  v0.4.0  ·  Range research",12,MUTED,false);add(body,footer,22);
         scroll.post(()->scroll.scrollTo(0,0));
     }
     void heading(String title,String desc){add(body,text(title,30,INK,true),24);add(body,text(desc,16,MUTED,false),8);}
@@ -180,10 +189,11 @@ public final class MainActivity extends Activity {
         return card;
     }
     void buildAudio(){
-        heading("How far can you hear?","Test your existing earbuds or speaker. Record the first audible interruption on a measured path.");
+        heading("How far can you hear?","Pair earbuds or a speaker. Test near the phone first, then at measured distances.");
         LinearLayout d=deck("READY","01:00","Four-second repeating chime");
         run=button("Start audio test",LIME,DARK,()->{if(audio.active())audio.stop("Stopped by listener");else startAudio();});add(d,run,18);
-        controls=panel(WHITE,LINE);add(body,controls,14);add(controls,text("Test setup",20,INK,true),0);
+        controls=panel(WHITE,LINE);add(body,controls,14);
+        two(controls,button("Find & pair",GREEN,WHITE,pairing::launch),button("Pairing help",0xffe6eee4,GREEN,this::connectHelp));
         label(controls,"Connected media output");output=choices(new String[]{});add(controls,output,0);
         add(controls,button("Refresh outputs",0xffe6eee4,GREEN,this::refreshAudio),8);
         add(controls,button("Bluetooth settings",0xffe6eee4,GREEN,this::bluetoothSettings),8);
@@ -197,7 +207,7 @@ public final class MainActivity extends Activity {
         hint(controls,"Pair in Android Bluetooth settings. Keep the phone app open at a comfortable low volume. The app checks the output route; only your ears can verify the audio.");
         LinearLayout guide=panel(0xffe7efe3,0);add(body,guide,14);
         add(guide,text("Field test",18,INK,true),0);
-        hint(guide,"Measure 5, 10, 20 m markers in a safe, clear area. Leave your phone in place. Listen near the phone first, then walk to a marker and return. Record the nearest interruption or farthest clear marker. Repeat three times.");
+        hint(guide,"Try 1, 3, 5, 10 and 15 m on a safe path. Use smaller steps near the first interruption. Leave your phone in place. Listen near the phone first, then walk to a marker and return. Record the nearest interruption or farthest clear marker. Repeat three times.");
         refreshAudio();
     }
     void refreshAudio(){
@@ -212,7 +222,7 @@ public final class MainActivity extends Activity {
         }
         setOptions(output,names.isEmpty()?Collections.singletonList("No Bluetooth audio output"):names);
         for(int i=0;i<outputs.size();i++)if(outputs.get(i).getId()==keep)output.setSelection(i);
-        status.setText(outputs.isEmpty()?"Pair your earbuds or speaker and turn on Media audio.":"READY");
+        status.setText(outputs.isEmpty()?"No audio output. Use Find & pair below, then enable Media audio.":outputs.size()==1?"Audio output: "+outputs.get(0).getProductName():"Choose a device below");
         run.setEnabled(true);run.setText(outputs.isEmpty()?"Connect Bluetooth audio":"Start audio test");
     }
     void startAudio(){
@@ -227,6 +237,7 @@ public final class MainActivity extends Activity {
         controls.setVisibility(View.GONE);status.setText("Confirming Bluetooth route…");run.setEnabled(false);lock();
         audio.begin(outputs.get(idx),planned);
     }
+    ScrollView wrap(View child){ScrollView v=new ScrollView(this);v.addView(child);return v;}
     void recordAudio(String reason,int elapsed){
         reviewOpen=true;lock();run.setEnabled(false);
         LinearLayout fields=stack();pad(fields,18);
@@ -238,11 +249,11 @@ public final class MainActivity extends Activity {
         Spinner observed=choices(values);add(fields,observed,0);
         label(fields,"Distance in metres");
         EditText metres=new EditText(this);metres.setSingleLine(true);metres.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);metres.setHint("e.g. 20");add(fields,metres,0);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Record measured result").setView(fields)
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Record measured result").setView(wrap(fields))
           .setNegativeButton("Discard",(d,w)->{reviewOpen=false;unlock();refreshAudio();})
           .setPositiveButton("Save",null).setCancelable(false).create();
         dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn->{
-            double distance;try{distance=Double.parseDouble(metres.getText().toString());}catch(Exception e){distance=-1;}
+            double distance;try{distance=Double.parseDouble(metres.getText().toString().trim().replace(',','.'));}catch(Exception e){distance=-1;}
             if(!Core.validDistance(distance)){metres.setError("Enter a measured distance from 0 to 10000 m.");return;}
             String result=values[observed.getSelectedItemPosition()];
             if(!append(Core.csv("audio",activeSession,utc(),activeLabel,activePosition,Double.toString(distance),Integer.toString(elapsed),"","","","",reason+" · "+audioRoute,result)))return;
@@ -252,7 +263,8 @@ public final class MainActivity extends Activity {
     }
     boolean permission(){return Build.VERSION.SDK_INT<31||checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;}
     void buildBle(){
-        heading("BLE data link","Compare 1M and Coded PHY on a paired Low Energy device. This does not change your earbud music transport.");
+        heading("BLE data link","For sensors and BLE data. Earbuds and speakers use Audio walk.");
+        add(body,button("Use Audio walk for sound",0xffe2e9df,GREEN,()->{if(ble.active())ble.close("Switched to audio");showTab(0);}),10);
         LinearLayout d=deck("DISCONNECTED","—","TX Unknown     RX Unknown");
         readingCount=text("0 valid / 0 reads",14,0xffc2dfd0,false);add(d,readingCount,10);
         run=button("Connect data link",LIME,DARK,()->{if(ble.active())ble.close("Stopped by user");else startBle();});add(d,run,12);
@@ -302,8 +314,9 @@ public final class MainActivity extends Activity {
         run.setText(!permission()?"Allow Nearby devices":peers.isEmpty()?"Open Bluetooth settings":"Connect data link");
         status.setText(peers.isEmpty()?message:"Select a paired BLE device below, then connect.");
     }
-    @Override public void onRequestPermissionsResult(int request,String[] names,int[] results){super.onRequestPermissionsResult(request,names,results);if(request==12&&tab==1){inventory();if(!permission())status.setText("Allow Nearby devices in Settings > Apps > RangeLab > Permissions.");}}
-    void startBle(){
+    @Override public void onRequestPermissionsResult(int request,String[] names,int[] results){super.onRequestPermissionsResult(request,names,results);if(request==41){pairing.scan();return;}if(request==12&&tab==1){inventory();if(!permission())status.setText("Allow Nearby devices in Settings > Apps > RangeLab > Permissions.");}}
+    void startBle(){startBle(false);}
+    void startBle(boolean confirmedData){
         if(!permission()){requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},12);return;}
         if(peers.isEmpty()){bluetoothSettings();return;}
         String mark=marker.getText().toString().trim().replace(',','.');
@@ -314,6 +327,22 @@ public final class MainActivity extends Activity {
             bleDistance=Double.toString(distance);
         }
         int idx=peer.getSelectedItemPosition();if(idx<0||idx>=peers.size())return;
+        BluetoothDevice target=peers.get(idx);
+        if(!confirmedData){
+            try{
+                BluetoothClass cls=target.getBluetoothClass();
+                if(RangeSummary.audioHint(target.getName(),cls!=null&&cls.getMajorDeviceClass()==BluetoothClass.Device.Major.AUDIO_VIDEO)){
+                    new AlertDialog.Builder(this).setTitle("Trying to hear audio?")
+                        .setMessage("Audio walk tests your headphones or speaker. A BLE data request may time out even while music works.")
+                        .setPositiveButton("Audio walk",(dlg,w)->showTab(0))
+                        .setNegativeButton("Data only",(dlg,w)->{
+                            int current=peer.getSelectedItemPosition();
+                            if(tab==1&&!busy()&&current>=0&&current<peers.size()&&target.equals(peers.get(current)))startBle(true);
+                        }).show();
+                    return;
+                }
+            }catch(RuntimeException ex){inventory();return;}
+        }
         activeSession=session();
         activeLabel=deviceLabel.getText().toString().trim();if(activeLabel.isEmpty())activeLabel="Device "+(idx+1);
         // Label limit bounds local storage and avoids line breaks in exports.
@@ -341,19 +370,27 @@ public final class MainActivity extends Activity {
         File file=new File(getFilesDir(),logName);
         history=text("",15,INK,false);add(p,history,12);
         int rows=0,walks=0,reads=0,runs=0;
+        RangeSummary ranges=new RangeSummary();
         ArrayDeque<String> recent=new ArrayDeque<>();String lastBle=null;
         if(file.isFile()){
             try(BufferedReader r=new BufferedReader(new FileReader(file))){
                 r.readLine();String line;
                 while((line=r.readLine())!=null){
                     rows++;
-                    if(line.startsWith("\"audio\",")){walks++;recent.add(line);if(recent.size()>5)recent.remove();}
+                    if(line.startsWith("\"audio\",")){walks++;ranges.add(parse(line));recent.add(line);if(recent.size()>5)recent.remove();}
                     else if(line.startsWith("\"ble_sample\",")){reads++;lastBle=line;}
                     else if(line.startsWith("\"ble_start\","))runs++;
                 }
             }catch(IOException e){Toast.makeText(this,"Failed to read the full log.",Toast.LENGTH_LONG).show();}
         }
         history.setText(walks+" audio tests  ·  "+runs+" BLE sessions\n"+reads+" RSSI readings");
+        add(p,text("Audio range",18,GREEN,true),16);
+        List<String> evidence=ranges.results();
+        if(evidence.isEmpty())hint(p,"Save your first Audio walk result. Distances come from your own measured markers.");
+        else{
+            hint(p,"Grouped by output name and phone position. Tested markers only, not a guaranteed maximum.");
+            for(String group:evidence)add(p,text(group,15,INK,false),12);
+        }
         if(lastBle!=null){
             List<String> c=parse(lastBle);
             if(c.size()==13)add(p,text("Latest BLE: "+c.get(3)+" / "+(c.get(10).isEmpty()?"No reading":c.get(10)+" dBm")+" / TX "+c.get(8)+" / RX "+c.get(9),15,INK,true),12);
@@ -395,6 +432,7 @@ public final class MainActivity extends Activity {
         },"CSV-export").start();
     }
     @Override protected void onPause(){
+        pairing.pause();
         if(watching){watching=false;manager.unregisterAudioDeviceCallback(devices);}
         if(audio!=null&&audio.active())audio.stop("App left foreground");
         if(ble!=null&&ble.active())ble.close("App left foreground");

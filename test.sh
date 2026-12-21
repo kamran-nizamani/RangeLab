@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 : "${ECJ_JAR:?Set ECJ_JAR to Eclipse compiler 3.37.0 jar}"
 mkdir -p build/test-classes
-java -jar "$ECJ_JAR" -8 -proc:none -encoding UTF-8 -d build/test-classes src/me/kamrandev/rangelab/{Core,BleProbe,AudioProbe,AdaptivePolicy}.java tests/Checks.java $(find tests/doubles -name '*.java' | sort)
+java -jar "$ECJ_JAR" -8 -proc:none -encoding UTF-8 -d build/test-classes src/me/kamrandev/rangelab/{Core,BleProbe,AudioProbe,AdaptivePolicy,RangeSummary}.java tests/Checks.java $(find tests/doubles -name '*.java' | sort)
 java -cp build/test-classes me.kamrandev.rangelab.Checks build/chime.pcm
 python3 - <<'PY'
 import wave
