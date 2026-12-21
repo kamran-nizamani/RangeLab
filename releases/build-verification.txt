@@ -1,0 +1,36 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=RangeLab Development, O=RangeLab, C=PK
+Signer #1 certificate SHA-256 digest: af6e1266402018cbf63cf14e1fd59995a9113cdad9ee3334d946f079bba3d488
+Signer #1 certificate SHA-1 digest: b117dc3f3bba3c4c2518380a31ad3b39ecace5d3
+Signer #1 certificate MD5 digest: 20c40419846635de2ee6135ed1739b17
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: 8f5dbb4d0ae50d5fea1c1cb154f59fd15a792b80c5b49b2cbdb59d67f65d1dfe
+Signer #1 public key SHA-1 digest: 0de2f38c0aa5720dbc829a2033b5f86fe4079184
+Signer #1 public key MD5 digest: 58677ddbcf43696e9882160c360abc91
+package: name='me.kamrandev.rangelab' versionCode='3' versionName='0.3.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+sdkVersion:'26'
+targetSdkVersion:'35'
+uses-permission: name='android.permission.BLUETOOTH' maxSdkVersion='30'
+uses-permission: name='android.permission.BLUETOOTH_CONNECT'
+application-label:'RangeLab'
+application-icon-160:'res/drawable/mark.xml'
+application: label='RangeLab' icon='res/drawable/mark.xml'
+launchable-activity: name='me.kamrandev.rangelab.MainActivity'  label='' icon=''
+feature-group: label=''
+  uses-feature-not-required: name='android.hardware.bluetooth'
+  uses-feature-not-required: name='android.hardware.bluetooth_le'
+  uses-feature: name='android.hardware.faketouch'
+  uses-implied-feature: name='android.hardware.faketouch' reason='default feature for all apps'
+main
+supports-screens: 'small' 'normal' 'large' 'xlarge'
+supports-any-density: 'true'
+locales: '--_--'
+densities: '160'
