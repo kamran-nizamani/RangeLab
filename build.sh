@@ -29,7 +29,7 @@ PY
 if [[ ! -f "$SIGNING_KEY" ]]; then
     keytool -genkeypair -keystore "$SIGNING_KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=RangeLab Development,O=RangeLab,C=PK"
 fi
-"$BUILD_TOOLS/apksigner" sign --ks "$SIGNING_KEY" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out build/RangeLab-v0.3.1.apk "$stage/aligned.apk"
-"$BUILD_TOOLS/apksigner" verify --verbose --print-certs build/RangeLab-v0.3.1.apk
-"$BUILD_TOOLS/aapt2" dump badging build/RangeLab-v0.3.1.apk
-"$BUILD_TOOLS/zipalign" -c 4 build/RangeLab-v0.3.1.apk
+"$BUILD_TOOLS/apksigner" sign --ks "$SIGNING_KEY" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out build/RangeLab-v0.3.2.apk "$stage/aligned.apk"
+"$BUILD_TOOLS/apksigner" verify --verbose --print-certs build/RangeLab-v0.3.2.apk
+"$BUILD_TOOLS/aapt2" dump badging build/RangeLab-v0.3.2.apk
+"$BUILD_TOOLS/zipalign" -c 4 build/RangeLab-v0.3.2.apk

@@ -27,7 +27,22 @@ public final class MainActivity extends Activity {
     LinearLayout root,body,nav,controls;
     ScrollView scroll;
     TextView status,primary,detail,signal,readingCount,cap,history;
-    Button run,base,coded,export;
+    Button run,base,coded,export,settings;
+    boolean watching;
+    final AudioDeviceCallback devices=new AudioDeviceCallback(){
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d){if(watching)refreshAudio();}
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] d){if(watching)refreshAudio();}
+    };
+    void bluetoothSettings(){
+        if(busy())return;
+        try{startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));}
+        catch(RuntimeException ex){status.setText("Open Settings > Bluetooth to connect a device.");}
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(!watching){try{manager.registerAudioDeviceCallback(devices,main);watching=true;}catch(RuntimeException ignored){}}
+        if(tab==0)refreshAudio();else if(tab==1)inventory();
+    }
     Switch adaptive;
     boolean syncingAdaptive;
     Spinner output,time,position,peer;
@@ -80,7 +95,7 @@ public final class MainActivity extends Activity {
             public void playing(String route){audioRoute=route;status.setText("PLAYING · "+route);run.setText("Stop and record");run.setEnabled(true);}
             public void tick(int remaining){primary.setText(Core.clock(remaining));}
             public void ended(String why,int elapsed){unlock();status.setText(why);primary.setText(Core.clock(elapsed/1000));recordAudio(why,elapsed);}
-            public void error(String description){unlock();status.setText(description);primary.setText(Core.clock(planned));refreshAudio();}
+            public void error(String description){unlock();primary.setText(Core.clock(planned));refreshAudio();status.setText(description);}
         });
         ble=new BleProbe(this,new BleProbe.Listener(){
             public void state(boolean active,boolean connected,boolean busy,int requested,int tx,int rx,String message){
@@ -88,11 +103,12 @@ public final class MainActivity extends Activity {
                 status.setText(message);
                 detail.setText("TX "+Core.phy(tx)+"     RX "+Core.phy(rx)+"\nRequested: "+(requested==0?"None":Core.phy(requested)));
                 run.setText(active?"Disconnect":"Connect data link");
-                run.setEnabled(active||!peers.isEmpty());
+                run.setEnabled(true);settings.setEnabled(!active);
                 boolean auto=ble.policy.enabled;
                 adaptive.setEnabled(connected&&!busy&&supportsCoded);
                 syncingAdaptive=true;adaptive.setChecked(auto);syncingAdaptive=false;
                 base.setEnabled(connected&&!busy&&!auto);coded.setEnabled(connected&&!busy&&supportsCoded&&!auto);
+                base.setAlpha(base.isEnabled()?1f:.45f);coded.setAlpha(coded.isEnabled()?1f:.45f);
                 if(bleRecording&&active&&message.startsWith("Adaptive request:")){
                     append(Core.csv("ble_event",activeSession,utc(),activeLabel,"",bleDistance,"",Core.phy(requested),Core.phy(tx),Core.phy(rx),"",message,""));
                 }
@@ -134,7 +150,7 @@ public final class MainActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         for(int i=0;i<nav.getChildCount();i++)nav.getChildAt(i).setEnabled(true);
         if(tab==0){
-            controls.setVisibility(View.VISIBLE);run.setText("Start audio test");run.setEnabled(!outputs.isEmpty());
+            controls.setVisibility(View.VISIBLE);run.setText("Start audio test");run.setEnabled(true);run.setText(outputs.isEmpty()?"Connect Bluetooth audio":"Start audio test");
         }
     }
     void showTab(int n){
@@ -152,7 +168,7 @@ public final class MainActivity extends Activity {
         }
         add(body,nav,18);
         if(n==0)buildAudio();else if(n==1)buildBle();else buildLogs();
-        TextView footer=text("Kamran Khan  /  v0.3.1  ·  Range research",12,MUTED,false);add(body,footer,22);
+        TextView footer=text("Kamran Khan  /  v0.3.2  ·  Range research",12,MUTED,false);add(body,footer,22);
         scroll.post(()->scroll.scrollTo(0,0));
     }
     void heading(String title,String desc){add(body,text(title,30,INK,true),24);add(body,text(desc,16,MUTED,false),8);}
@@ -170,9 +186,10 @@ public final class MainActivity extends Activity {
         controls=panel(WHITE,LINE);add(body,controls,14);add(controls,text("Test setup",20,INK,true),0);
         label(controls,"Connected media output");output=choices(new String[]{});add(controls,output,0);
         add(controls,button("Refresh outputs",0xffe6eee4,GREEN,this::refreshAudio),8);
+        add(controls,button("Bluetooth settings",0xffe6eee4,GREEN,this::bluetoothSettings),8);
         label(controls,"Duration");time=choices(durations);time.setSelection(1);
         time.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(AdapterView<?> parent,View view,int i,long id){if(!audio.active()&&!reviewOpen)primary.setText(Core.clock(lengths[i]));}
+            public void onItemSelected(AdapterView<?> parent,View view,int i,long id){if(tab==0&&parent==time&&!audio.active()&&!reviewOpen)primary.setText(Core.clock(lengths[i]));}
             public void onNothingSelected(AdapterView<?> p){}
         });
         add(controls,time,0);
@@ -184,17 +201,24 @@ public final class MainActivity extends Activity {
         refreshAudio();
     }
     void refreshAudio(){
-        if(tab!=0||audio.active())return;outputs.clear();
+        if(tab!=0||audio.active()||reviewOpen)return;
+        int previous=output.getSelectedItemPosition();
+        int keep=previous>=0&&previous<outputs.size()?outputs.get(previous).getId():-1;
+        outputs.clear();
         ArrayList<String> names=new ArrayList<>();
         for(AudioDeviceInfo d:manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)){
             String kind=AudioProbe.type(d);
             if(!kind.isEmpty()){outputs.add(d);names.add(d.getProductName()+" · "+kind);}
         }
         setOptions(output,names.isEmpty()?Collections.singletonList("No Bluetooth audio output"):names);
-        run.setEnabled(!outputs.isEmpty());
+        for(int i=0;i<outputs.size();i++)if(outputs.get(i).getId()==keep)output.setSelection(i);
+        status.setText(outputs.isEmpty()?"Pair your earbuds or speaker and turn on Media audio.":"READY");
+        run.setEnabled(true);run.setText(outputs.isEmpty()?"Connect Bluetooth audio":"Start audio test");
     }
     void startAudio(){
-        if(outputs.isEmpty()||reviewOpen)return;
+        if(reviewOpen)return;
+        if(outputs.isEmpty()){bluetoothSettings();return;}
+        if(manager.getStreamVolume(AudioManager.STREAM_MUSIC)==0){status.setText("Media volume is muted. Raise it slightly and tap Start again.");return;}
         int idx=output.getSelectedItemPosition();if(idx<0||idx>=outputs.size())return;
         planned=lengths[time.getSelectedItemPosition()];activeSession=session();
         activePosition=positions[position.getSelectedItemPosition()];audioRoute="";
@@ -238,12 +262,13 @@ public final class MainActivity extends Activity {
             if(ble.active())return;
             if(!permission()&&Build.VERSION.SDK_INT>=31)requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},12);else inventory();
         }),8);
-        label(p,"Measured distance (m)");marker=new EditText(this);marker.setSingleLine(true);marker.setHint("e.g. 10");
+        settings=button("Bluetooth settings",0xffe6eee4,GREEN,this::bluetoothSettings);add(p,settings,8);
+        label(p,"Measured distance in metres (optional)");marker=new EditText(this);marker.setSingleLine(true);marker.setHint("e.g. 10");
         marker.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);add(p,marker,0);
         label(p,"Device label for your records");deviceLabel=new EditText(this);deviceLabel.setSingleLine(true);deviceLabel.setHint("e.g. Sensor A");add(p,deviceLabel,0);
         base=button("Request 1M",0xffe5eee3,GREEN,()->ble.prefer(1));
         coded=button("Request Coded",GREEN,WHITE,()->ble.prefer(3));two(p,base,coded);
-        base.setEnabled(false);coded.setEnabled(false);
+        base.setEnabled(false);coded.setEnabled(false);base.setAlpha(.45f);coded.setAlpha(.45f);
         adaptive=new Switch(this);adaptive.setText("Adaptive long-range BLE");adaptive.setTextSize(15);adaptive.setTextColor(INK);
         adaptive.setMinHeight(dp(48));adaptive.setEnabled(false);
         adaptive.setOnCheckedChangeListener((v,checked)->{if(!syncingAdaptive)ble.setAdaptive(checked);});
@@ -254,6 +279,8 @@ public final class MainActivity extends Activity {
     }
     void inventory(){
         if(tab!=1||ble.active())return;
+        int prior=peer.getSelectedItemPosition();
+        BluetoothDevice selected=prior>=0&&prior<peers.size()?peers.get(prior):null;
         peers.clear();supportsCoded=false;ArrayList<String> names=new ArrayList<>();String message;
         if(!permission())message="Grant Nearby devices access to list already paired BLE devices.";
         else{
@@ -266,19 +293,28 @@ public final class MainActivity extends Activity {
                         if(d.getType()!=BluetoothDevice.DEVICE_TYPE_LE&&d.getType()!=BluetoothDevice.DEVICE_TYPE_DUAL)continue;
                         peers.add(d);names.add((d.getName()==null?"Paired device":d.getName())+" · "+peers.size());
                     }
-                    message=peers.isEmpty()?"No paired LE or dual-mode devices.":supportsCoded?"Phone supports Coded PHY. Peer capability remains unknown.":"Phone does not report Coded PHY support.";
+                    message=peers.isEmpty()?"No paired BLE devices. For earbuds and speakers use Audio walk.":supportsCoded?"Phone supports Coded PHY. Peer capability remains unknown.":"Phone does not report Coded PHY support.";
                 }
             }catch(RuntimeException e){message="Unable to list paired devices.";}
         }
-        setOptions(peer,names.isEmpty()?Collections.singletonList("No available device"):names);cap.setText(message);run.setEnabled(!peers.isEmpty());
+        setOptions(peer,names.isEmpty()?Collections.singletonList("No available device"):names);cap.setText(message);run.setEnabled(true);
+        if(selected!=null&&peers.contains(selected))peer.setSelection(peers.indexOf(selected));
+        run.setText(!permission()?"Allow Nearby devices":peers.isEmpty()?"Open Bluetooth settings":"Connect data link");
+        status.setText(peers.isEmpty()?message:"Select a paired BLE device below, then connect.");
     }
-    @Override public void onRequestPermissionsResult(int request,String[] names,int[] results){super.onRequestPermissionsResult(request,names,results);if(request==12&&tab==1)inventory();}
+    @Override public void onRequestPermissionsResult(int request,String[] names,int[] results){super.onRequestPermissionsResult(request,names,results);if(request==12&&tab==1){inventory();if(!permission())status.setText("Allow Nearby devices in Settings > Apps > RangeLab > Permissions.");}}
     void startBle(){
-        if(!permission()||peers.isEmpty())return;
-        double distance;try{distance=Double.parseDouble(marker.getText().toString());}catch(Exception e){distance=-1;}
-        if(!Core.validDistance(distance)){marker.setError("Enter the measured distance.");return;}
+        if(!permission()){requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},12);return;}
+        if(peers.isEmpty()){bluetoothSettings();return;}
+        String mark=marker.getText().toString().trim().replace(',','.');
+        bleDistance="";
+        if(!mark.isEmpty()){
+            double distance;try{distance=Double.parseDouble(mark);}catch(Exception e){distance=-1;}
+            if(!Core.validDistance(distance)){marker.requestFocus();marker.setError("Enter 0 to 10000 m or leave blank.");return;}
+            bleDistance=Double.toString(distance);
+        }
         int idx=peer.getSelectedItemPosition();if(idx<0||idx>=peers.size())return;
-        activeSession=session();bleDistance=Double.toString(distance);
+        activeSession=session();
         activeLabel=deviceLabel.getText().toString().trim();if(activeLabel.isEmpty())activeLabel="Device "+(idx+1);
         // Label limit bounds local storage and avoids line breaks in exports.
         if(activeLabel.length()>80)activeLabel=activeLabel.substring(0,80);
@@ -305,19 +341,23 @@ public final class MainActivity extends Activity {
         File file=new File(getFilesDir(),logName);
         history=text("",15,INK,false);add(p,history,12);
         int rows=0,walks=0,reads=0,runs=0;
-        ArrayDeque<String> recent=new ArrayDeque<>();
+        ArrayDeque<String> recent=new ArrayDeque<>();String lastBle=null;
         if(file.isFile()){
             try(BufferedReader r=new BufferedReader(new FileReader(file))){
                 r.readLine();String line;
                 while((line=r.readLine())!=null){
                     rows++;
                     if(line.startsWith("\"audio\",")){walks++;recent.add(line);if(recent.size()>5)recent.remove();}
-                    else if(line.startsWith("\"ble_sample\","))reads++;
+                    else if(line.startsWith("\"ble_sample\",")){reads++;lastBle=line;}
                     else if(line.startsWith("\"ble_start\","))runs++;
                 }
             }catch(IOException e){Toast.makeText(this,"Failed to read the full log.",Toast.LENGTH_LONG).show();}
         }
         history.setText(walks+" audio tests  ·  "+runs+" BLE sessions\n"+reads+" RSSI readings");
+        if(lastBle!=null){
+            List<String> c=parse(lastBle);
+            if(c.size()==13)add(p,text("Latest BLE: "+c.get(3)+" / "+(c.get(10).isEmpty()?"No reading":c.get(10)+" dBm")+" / TX "+c.get(8)+" / RX "+c.get(9),15,INK,true),12);
+        }
         if(!recent.isEmpty()){
             add(p,text("Latest audio entries",15,INK,true),16);
             for(String line:recent){
@@ -325,7 +365,7 @@ public final class MainActivity extends Activity {
                 if(c.size()==13){TextView t=text(c.get(5)+" m  ·  "+c.get(12)+"\n"+c.get(4)+" | "+c.get(11),14,MUTED,false);add(p,t,10);}
             }
         }else hint(p,"No audio observations yet. Start with a nearby marker and repeat the same setup.");
-        export=button("Export CSV",GREEN,WHITE,this::saveCsv);add(p,export,18);export.setEnabled(rows>0);
+        export=button("Export CSV",GREEN,WHITE,this::saveCsv);add(p,export,18);export.setEnabled(rows>0);export.setAlpha(rows>0?1f:.5f);if(rows==0)hint(p,"Save an audio test or connect a BLE device to enable export.");
         hint(p,"When changing device pairs, use separate labels and record your phone model and accessory firmware with the exported data.");
     }
     static List<String> parse(String line){
@@ -355,6 +395,7 @@ public final class MainActivity extends Activity {
         },"CSV-export").start();
     }
     @Override protected void onPause(){
+        if(watching){watching=false;manager.unregisterAudioDeviceCallback(devices);}
         if(audio!=null&&audio.active())audio.stop("App left foreground");
         if(ble!=null&&ble.active())ble.close("App left foreground");
         super.onPause();

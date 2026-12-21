@@ -14,10 +14,14 @@ final class BleProbe {
     final Handler timer=new Handler(Looper.getMainLooper());
     BluetoothGatt gatt;
     boolean connected,coded;
-    int requested,tx,rx,queued;
+    int requested,tx,rx,queued,retries;
     long started;
     Op op=Op.IDLE;
-    final Runnable timeout=()->close("Controller timeout: "+op);
+    final Runnable timeout=()->{
+        if(op==Op.SET){read();return;}
+        if(op==Op.READ){signalOnly();return;}
+        close("Controller timeout: "+op+". Check pairing and retry nearby.");
+    };
     final Runnable poll=this::next;
     BleProbe(android.content.Context ctx,Listener out){context=ctx;this.out=out;}
     boolean active(){return gatt!=null;}
@@ -28,7 +32,7 @@ final class BleProbe {
     void report(String s){out.state(active(),connected,op==Op.CONNECT||op==Op.SET||op==Op.READ||queued!=0,requested,tx,rx,s);}
     void open(BluetoothDevice device,boolean supports){
         if(active())return;
-        coded=supports;policy.reset();requested=tx=rx=queued=0;started=SystemClock.elapsedRealtime();
+        retries=0;coded=supports;policy.reset();requested=tx=rx=queued=0;started=SystemClock.elapsedRealtime();
         try{
             gatt=device.connectGatt(context,false,events,BluetoothDevice.TRANSPORT_LE);
             if(gatt==null){close("Could not open a BLE data connection.");return;}
@@ -51,7 +55,12 @@ final class BleProbe {
     }
     private void read(){
         try{deadline(Op.READ);gatt.readPhy();}
-        catch(RuntimeException e){close("PHY read unavailable.");}
+        catch(UnsupportedOperationException e){signalOnly();}
+        catch(RuntimeException e){close("Cannot read Bluetooth mode. Check Nearby devices access.");}
+    }
+    private void signalOnly(){
+        deadline(Op.IDLE);tx=rx=0;policy.reset();
+        report("Connected. Mode unknown, measuring signal only.");next();
     }
     private void next(){
         timer.removeCallbacks(poll);
@@ -66,13 +75,17 @@ final class BleProbe {
                 report("Preference sent. Awaiting readback…");
             }else{
                 deadline(Op.RSSI);
-                if(!gatt.readRemoteRssi())close("Controller rejected the RSSI read.");
+                if(!gatt.readRemoteRssi()){
+                    deadline(Op.IDLE);
+                    if(++retries>2){close("Signal unavailable after 3 tries. Reconnect your BLE device.");return;}
+                    report("Controller busy. Retrying signal read...");timer.postDelayed(poll,1000);
+                }else if(retries>0){retries=0;report(summary());}
             }
         }catch(RuntimeException e){close("Controller operation failed. Reconnect nearby.");}
     }
     String summary(){
-        if(tx==0||rx==0)return "Negotiated PHY unknown";
-        if(requested==0)return "Current data link";
+        if(tx==0||rx==0)return "Connected. Mode unknown, measuring signal only.";
+        if(requested==0)return "Connected to BLE device";
         if(!Core.confirmed(requested,tx,rx))return "Preference unmet in both directions";
         return requested==3?"Coded both ways · S=8 not verified":"1M both ways";
     }

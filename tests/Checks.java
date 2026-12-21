@@ -45,10 +45,14 @@ public final class Checks {
         g.reply(-77);link.prefer(3);g.updated(3,3,0);g.phy(3,3,0);
         expect(state.message.contains("S=8 not verified")&&state.tx==3&&state.rx==3,"coded readback no S8 guarantee");
         g.reply(-80);link.prefer(1);expect(g.mask==1&&g.option==0,"baseline request");
-        Handler.advance(8000);expect(g.closed&&!state.active,"PHY timeout");
+        Handler.advance(8000);expect(!g.closed&&state.active&&state.busy,"verify mode when update callback missing");
+        Handler.advance(8000);expect(!g.closed&&g.signals==5&&!state.busy,"missing PHY still reads signal");
+        g.reply(-71);expect(state.signal==-71&&state.tx==0,"signal without fake mode");link.close("done");
         link.open(dev,false);BluetoothGatt last=dev.client;last.connect();last.phy(1,1,0);last.reply(-72);
         link.prefer(3);expect(last.mask==0,"unsupported mode");
-        last.refuse=true;Handler.advance(2000);expect(last.closed,"read rejection");
+        last.refuse=true;Handler.advance(2000);expect(!last.closed,"temporary rejection");
+        last.refuse=false;Handler.advance(1000);last.reply(-61);expect(state.signal==-61,"retry succeeds");
+        last.refuse=true;Handler.advance(4000);expect(last.closed,"bounded retry");
         link.open(dev,true);g=dev.client;g.connect();g.phy(1,1,0);
         g.events.onConnectionStateChange(g,0,0);Handler.advance(20000);expect(g.closed&&!state.active&&g.signals==1,"disconnect cleanup");
         AdaptivePolicy fresh=new AdaptivePolicy();
@@ -86,10 +90,12 @@ public final class Checks {
             public void ended(String reason,int elapsed){result[0]=reason;time[0]=elapsed;}
             public void error(String description){result[0]=description;}
         });
-        AudioTrack.route=speaker;audio.begin(headphones,30);
+        AudioTrack.acceptPreference=false;AudioTrack.route=speaker;audio.begin(headphones,30);
         expect(AudioTrack.last.volume==0&&plays[0]==0,"muted pending route");
-        Handler.advance(3000);expect(AudioTrack.last.released&&!audio.active()&&plays[0]==0,"wrong route rejected");
-        AudioTrack.route=headphones;audio.begin(headphones,30);Handler.advance(75);
+        Handler.advance(6100);expect(AudioTrack.last.released&&!audio.active()&&plays[0]==0,"wrong route rejected");
+        AudioTrack.route=null;audio.begin(headphones,30);Handler.advance(3200);
+        expect(audio.active()&&AudioTrack.last.volume==0,"wait muted on slow route");
+        AudioTrack.route=headphones;Handler.advance(100);AudioTrack.acceptPreference=true;
         expect(plays[0]==1&&AudioTrack.last.volume==1,"verified route playback");
         Handler.advance(1000);AudioTrack.route=speaker;Handler.advance(100);
         expect(!audio.active()&&AudioTrack.last.volume==0&&result[0].equals("Output route changed"),"fallback stopped");

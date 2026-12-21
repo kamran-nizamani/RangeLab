@@ -1,3 +1,9 @@
+# RangeLab v0.3.2 on Windows
+
+58 simulated checks passed. Development APK signed with the v0.3.1 key. No physical Android or range test yet.
+
+SHA-256 200af194314658dff70fb7b095c6ef775abb0adac6b800885f881244bd564b63
+
 # RangeLab v0.3.1 on Windows
 
 53 simulated checks passed. APK signature and alignment verified. Radio and audio behavior on a physical phone remain untested.

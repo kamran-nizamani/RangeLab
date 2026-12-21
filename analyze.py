@@ -16,7 +16,7 @@ def summarize(rows):
             audio[key][r["outcome"]] += 1
         elif r["type"] == "ble_sample":
             # Compare actual negotiated modes, keep requested mode visible.
-            key = (r["device_label"],float(r["distance_m"]),r["requested_phy"],r["tx_phy"],r["rx_phy"])
+            key = (r["device_label"],float(r["distance_m"] or -1),r["requested_phy"],r["tx_phy"],r["rx_phy"])
             entry=ble[key]; entry["reads"]+=1;entry["sessions"].add(r["session"])
             try:
                 value=int(r["rssi_dbm"])
@@ -37,7 +37,8 @@ def report(rows):
     if not ble: print("No BLE measurements.")
     for (device,metres,requested,tx,rx), r in sorted(ble.items()):
         valid=r["values"]; m=f"{median(valid):g} dBm" if valid else "unavailable"
-        print(f"{device} | {metres:g} m | requested {requested}, TX {tx}, RX {rx} | {len(valid)}/{r['reads']} valid reads | median {m} | {len(r['sessions'])} sessions")
+        marker="unmarked" if metres<0 else f"{metres:g} m"
+        print(f"{device} | {marker} | requested {requested}, TX {tx}, RX {rx} | {len(valid)}/{r['reads']} valid reads | median {m} | {len(r['sessions'])} sessions")
     print("\nDistances are listener-entered. RSSI read success is not packet delivery rate.")
     print("Coded mode observation does not establish the S=8 setting or audio range.")
 

@@ -8,6 +8,9 @@ class AnalysisCheck(unittest.TestCase):
     def test_no_fabricated_data(self):
         a,b=summarize([])
         self.assertFalse(a);self.assertFalse(b)
+    def test_optional_marker(self):
+        _,b=summarize([dict(device_label="Sensor",distance_m="",session="A",type="ble_sample",requested_phy="None",tx_phy="Unknown",rx_phy="Unknown",rssi_dbm="-68",status="0")])
+        self.assertEqual(b[("Sensor",-1,"None","Unknown","Unknown")]["values"],[-68])
     def test_results(self):
         common=dict(device_label='My test',distance_m='20',position='Table',session='A')
         audio=dict(common,type='audio',outcome='Clear to farthest marker')

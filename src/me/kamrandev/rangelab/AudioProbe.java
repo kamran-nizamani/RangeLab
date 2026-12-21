@@ -45,7 +45,10 @@ final class AudioProbe {
                 .setSampleRate(Core.RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
             track=new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(format)
                 .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.length*2).build();
-            if(!track.setPreferredDevice(selected)||track.write(pcm,0,pcm.length)!=pcm.length
+            // Some vendors reject explicit routing even when the correct output is active.
+            // Keep the track muted until Android confirms the exact device ID.
+            try{track.setPreferredDevice(selected);}catch(UnsupportedOperationException ignored){}
+            if(track.write(pcm,0,pcm.length)!=pcm.length
                 ||track.setLoopPoints(0,pcm.length,-1)!=AudioTrack.SUCCESS
                 ||track.setVolume(0)!=AudioTrack.SUCCESS){fail("Unable to prepare Bluetooth playback.");return;}
             prepared=SystemClock.elapsedRealtime();
@@ -63,7 +66,7 @@ final class AudioProbe {
                     confirmed=true;start=now;
                     if(track.setVolume(1f)!=AudioTrack.SUCCESS){fail("Could not start playback.");return;}
                     listener.playing(type(routed));
-                }else if(now-prepared>2500){fail("Android could not confirm the selected Bluetooth audio route.");return;}
+                }else if(now-prepared>=6000){fail("Select this device in Android Media output, enable Media audio, then retry.");return;}
             }else{
                 if(!match){stop("Output route changed");return;}
                 if(now-start>=planned*1000L){stop("Timer finished");return;}

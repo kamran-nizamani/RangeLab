@@ -1,11 +1,15 @@
-# RangeLab v0.3.1 — Bluetooth listening and data-link research
+# RangeLab v0.3.2 — Bluetooth listening and data-link research
 
 Developer: Kamran Khan. Android 8.0 (API 26) or newer. Target Android 15 (API 35).
-[Download RangeLab-v0.3.1.apk](releases/RangeLab-v0.3.1.apk) · [Verify SHA-256](releases/SHA256SUMS)
+[Download RangeLab-v0.3.2.apk](releases/RangeLab-v0.3.2.apk) · [Verify SHA-256](releases/SHA256SUMS)
 
 The target of 500 m is experimental and there is no measured range gain yet.
 
-Adaptive BLE now restarts its signal count after a gap over six seconds or a change in transmit or receive PHY. This build has a new development signature. Export your test results before uninstalling a previous version if Android refuses the update.
+Adaptive BLE now restarts its signal count after a gap over six seconds or a change in transmit or receive PHY. The published APK uses the same development certificate as v0.3.1. Export your test results before uninstalling a previous version if Android refuses the update.
+
+## Connection fixes
+
+Audio walk refreshes the output list after pairing and waits up to six seconds for the selected Bluetooth route. If explicit output selection fails, playback stays muted until Android reports that exact device. In BLE lab, distance is optional. A missing PHY readback allows signal monitoring with mode unknown. Transient RSSI rejections get two retries. Logbook shows the latest BLE sample.
 
 ## Phone test — Roman Urdu
 
@@ -16,7 +20,7 @@ Adaptive BLE now restarts its signal count after a gap over six seconds or a cha
 5. Stop and record karein. Listening result aur measured distance enter karein. Har marker par teen dafa repeat karein. Jahan repeatable failure ho wahan ruk jaein. Usi position ki jagah phone thora uncha karke experiment repeat karein.
 6. Logbook se Export CSV karein. Data research ke liye istemal hoga. Test ke dauran app foreground mein rakhna zaroori hai.
 
-## Adaptive BLE optimization (v0.3.1)
+## Adaptive BLE optimization (v0.3.2)
 
 A new opt-in controller policy operates only on the paired BLE GATT data link of compatible devices.
 
@@ -72,8 +76,8 @@ export ECJ_JAR=/path/to/ecj-3.37.0.jar
 ./build.sh
 python3 tests/test_analyze.py
 ```
-The APK is created at build/RangeLab-v0.3.1.apk. The build uses AAPT2, ECJ, D8, zipalign and apksigner, with no Gradle dependencies. The script creates a local development keystore when absent. The v0.3.1 APK was built on Windows with a new development certificate. Android requires the same signing key for an in-place update. Fresh CI builds generate separate certificates. Export your results before uninstalling a build with a different signature. Keep your own signing key private for subsequent builds. The included source omits private keys and generated intermediates.
+The APK is created at build/RangeLab-v0.3.2.apk. The build uses AAPT2, ECJ, D8, zipalign and apksigner, with no Gradle dependencies. The script creates a local development keystore when absent. The v0.3.2 APK was built on Windows with the v0.3.1 development certificate. Android requires the same signing key for an in-place update. Fresh CI builds generate separate certificates. Export your results before uninstalling a build with a different signature. Keep your own signing key private for subsequent builds. The included source omits private keys and generated intermediates.
 
 ## Verification extent
 
-The v0.3.1 build passed 53 simulated checks. APK signature, alignment and permissions were verified. The native UI and physical Bluetooth behavior still need handset testing. See [QA.md](QA.md).
+The v0.3.2 build passed 58 simulated checks. APK signature, alignment and permissions were verified. The native UI and physical Bluetooth behavior still need handset testing. See [QA.md](QA.md).
