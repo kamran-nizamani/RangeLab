@@ -1,0 +1,101 @@
+name: RangeLab Android 13 smoke test
+on:
+  push:
+    branches: ['test/rangelab-032-android13']
+    paths: ['.github/workflows/phone-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check production download against the release
+        run: |
+          set -eu
+          mkdir -p report
+          curl --retry 2 --max-time 35 -fsSL https://rangelab-phi.vercel.app/RangeLab-v0.3.2.apk -o live.apk
+          cmp releases/RangeLab-v0.3.2.apk live.apk
+          echo "200af194314658dff70fb7b095c6ef775abb0adac6b800885f881244bd564b63  live.apk" | sha256sum -c -
+      - name: Prepare Android 13
+        run: |
+          set -eu
+          if ! test -w /dev/kvm; then sudo chown "$(id -u)" /dev/kvm; fi
+          image='system-images;android-33;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "platform-tools" "$image" > /tmp/install.log || { tail -c 1600 /tmp/install.log; exit 1; }
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n rl -k "$image" --device pixel_5
+      - name: Boot and test the downloaded app
+        run: |
+          set -eu
+          "$ANDROID_HOME/emulator/emulator" -avd rl -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 2048 -camera-back none -camera-front none >report/emulator.txt 2>&1 &
+          trap 'adb logcat -b crash -d > report/crashes.txt || true; adb emu kill || true' EXIT
+          timeout 180 adb wait-for-device
+          timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install -r releases/RangeLab-v0.3.1.apk
+          adb install -r live.apk
+          adb shell dumpsys package me.kamrandev.rangelab | grep versionName=0.3.2
+          python3 - <<'PY'
+          import subprocess as sp, re, time, xml.etree.ElementTree as ET
+          pkg='me.kamrandev.rangelab'
+          def adb(*a):
+              return sp.check_output(['adb',*a],timeout=25)
+          def launch():
+              print(adb('shell','am','start','-W','-n',pkg+'/.MainActivity').decode())
+          def screen(name, expected, tap=None):
+              for tries in range(5):
+                  time.sleep(1)
+                  try:
+                      adb('shell','uiautomator','dump','/sdcard/layout.xml')
+                      data=adb('exec-out','cat','/sdcard/layout.xml')
+                      nodes=ET.fromstring(data).iter('node')
+                      labels={i.get('text'):i for i in nodes if i.get('text')}
+                      if all(x in labels for x in expected): break
+                  except (ET.ParseError,sp.CalledProcessError): pass
+              else: raise AssertionError((name,expected,list(locals().get('labels',{}))))
+              open('report/'+name+'.xml','wb').write(data)
+              open('report/'+name+'.png','wb').write(adb('exec-out','screencap','-p'))
+              print('PASS',name,list(labels)[:14],flush=True)
+              if tap:
+                  item=labels[tap]
+                  assert item.get('enabled')=='true'
+                  a,b,c,d=map(int,re.findall(r'-?\d+',item.get('bounds')))
+                  adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+              return labels
+          launch()
+          screen('01-audio',['Audio walk','Connect Bluetooth audio'],'Connect Bluetooth audio')
+          time.sleep(2)
+          assert b'com.android.settings' in adb('shell','dumpsys','activity','activities').split(b'mResumedActivity')[-1] or b'com.android.settings' in adb('shell','dumpsys','window','windows')
+          print('PASS Android Bluetooth settings opened')
+          adb('shell','input','keyevent','4')
+          launch()
+          screen('02-return',['BLE lab'],'BLE lab')
+          screen('03-ble',['Allow Nearby devices'],'Allow Nearby devices')
+          time.sleep(1)
+          dialog=screen('04-permission',[])
+          assert any('permissioncontroller' in node.get('package','') for node in dialog.values())
+          adb('shell','input','keyevent','4')
+          adb('shell','am','force-stop',pkg)
+          adb('shell','pm','grant',pkg,'android.permission.BLUETOOTH_CONNECT')
+          launch()
+          screen('05-granted',['BLE lab'],'BLE lab')
+          screen('06-no-peer',['Open Bluetooth settings','Logbook'],'Logbook')
+          screen('07-logbook',['Field log','Export CSV'])
+          assert adb('shell','pidof',pkg).strip()
+          assert pkg.encode() not in adb('logcat','-b','crash','-d')
+          print('PASS no application crash')
+          PY
+      - name: Upload emulator screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android13-smoke
+          path: report/
+          retention-days: 3
