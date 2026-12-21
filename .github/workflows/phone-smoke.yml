@@ -31,9 +31,12 @@ jobs:
       - name: Boot and test the downloaded app
         run: |
           set -eu
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          adb version
+          adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd rl -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 2048 -camera-back none -camera-front none >report/emulator.txt 2>&1 &
           trap 'adb logcat -b crash -d > report/crashes.txt || true; adb emu kill || true' EXIT
-          timeout 180 adb wait-for-device
+          timeout 125 adb wait-for-device || { tail -80 report/emulator.txt; exit 1; }
           timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 2; done'
           adb shell input keyevent 82
           adb shell settings put global window_animation_scale 0
@@ -75,6 +78,7 @@ jobs:
           assert b'com.android.settings' in adb('shell','dumpsys','activity','activities').split(b'mResumedActivity')[-1] or b'com.android.settings' in adb('shell','dumpsys','window','windows')
           print('PASS Android Bluetooth settings opened')
           adb('shell','input','keyevent','4')
+          adb('shell','am','force-stop',pkg)
           launch()
           screen('02-return',['BLE lab'],'BLE lab')
           screen('03-ble',['Allow Nearby devices'],'Allow Nearby devices')
