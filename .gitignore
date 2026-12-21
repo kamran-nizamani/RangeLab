@@ -1,0 +1,13 @@
+/build/
+/.toolchain/
+/.gradle/
+.idea/
+local.properties
+__pycache__/
+*.pyc
+*.jks
+*.keystore
+*.p12
+*.idsig
+*.csv
+*.log
