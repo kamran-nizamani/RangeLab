@@ -14,6 +14,27 @@ public final class Checks {
         public void sample(long time,int req,int t,int x,Integer rssi,int status){signal=rssi;}
     }
     public static void main(String[] args)throws Exception{
+        expect(RangeSummary.audioHint("AirPods Pro",false),"recognize earbuds");
+        expect(RangeSummary.audioHint("BT-12",true),"generic audio class");
+        expect(!RangeSummary.audioHint("Sensor",false),"data device");
+        expect(!RangeSummary.audioHint(null,false),"unknown device");
+        RangeSummary ranges=new RangeSummary();
+        java.util.List<String> row=java.util.Arrays.asList("audio","id","123","Buds","Table","9","","","","","","","Invalid test");
+        ranges.add(row);expect(ranges.results().isEmpty(),"invalid test excluded");
+        row.set(12,"Clear to farthest marker");ranges.add(row);
+        expect(ranges.results().get(0).contains("Farthest clear: 9 m"),"observed clear");
+        expect(ranges.results().get(0).contains("skip: none yet"),"one trial is not three");
+        ranges.add(row);ranges.add(row);
+        expect(ranges.results().get(0).contains("skip: 9 m"),"three clear trials");
+        row.set(5,"10.5");row.set(12,"First audible skip");ranges.add(row);
+        expect(ranges.results().get(0).contains("cut: 10.5 m"),"nearest dropout");
+        row.set(5,"7");row.set(12,"Audio cut out");ranges.add(row);
+        expect(ranges.results().get(0).contains("Mixed results")&&ranges.results().get(0).contains("skip: none yet"),"conflicting trial");
+        row.set(4,"Wall");ranges.add(row);row.set(3,"Speaker");ranges.add(row);
+        expect(ranges.results().size()==3,"group separately by output and position");
+        row.set(3,"Ignored");row.set(5,"NaN");ranges.add(row);
+        row.set(0,"ble_sample");row.set(5,"500");ranges.add(row);
+        expect(ranges.results().size()==3,"do not derive metres from data samples");
         short[] pcm=Core.chime();
         expect(pcm.length==96000,"duration");expect(pcm[0]==0&&pcm[pcm.length-1]==0,"seam");
         int peak=0;ByteBuffer buf=ByteBuffer.allocate(pcm.length*2).order(ByteOrder.LITTLE_ENDIAN);

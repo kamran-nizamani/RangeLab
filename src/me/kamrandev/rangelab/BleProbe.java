@@ -20,7 +20,7 @@ final class BleProbe {
     final Runnable timeout=()->{
         if(op==Op.SET){read();return;}
         if(op==Op.READ){signalOnly();return;}
-        close("Controller timeout: "+op+". Check pairing and retry nearby.");
+        close(op==Op.CONNECT?"No BLE data reply. For music use Audio walk. For a sensor, wake it and try nearby.":"Signal read timed out. Reconnect nearby.");
     };
     final Runnable poll=this::next;
     BleProbe(android.content.Context ctx,Listener out){context=ctx;this.out=out;}
