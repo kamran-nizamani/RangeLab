@@ -51,7 +51,7 @@ This is separate from the music link. Use a paired peripheral that exposes a BLE
 - Reconnect at a nearer marker if the link fails. Keep the same device pair, orientation, distance, surroundings and battery conditions during the comparison.
 - The displayed RSSI is a measured link property. It is not a distance estimate. The app requests S=8 but Android PHY readback cannot prove the coding factor. Data connection improvement cannot establish audio improvement.
 
-Run `python3 analyze.py RangeLab-results.csv` to print grouped audio results and median valid BLE RSSI by actual/requested mode. This does not infer range from signal. A marker with three clear trials is preliminary evidence only.
+Run `python3 analyze.py RangeLab-results.csv` to print grouped audio results and median valid BLE RSSI by actual/requested mode. This does not infer range from signal. A marker with three clear trials is preliminary evidence only. The offline analyzer requires the RangeLab export columns, finite measured distances from 0 through 10,000 m (a blank BLE marker is allowed), known outcomes, and one audio record per session. Malformed or repeated audio-session records cause a nonzero exit without a partial report. Keep original CSVs unchanged and resolve duplicate or conflicting rows before analysis. Three clear observations qualify only below every recorded skip or cut for the same device and position; this is not a range estimate or proof of independent field trials.
 
 ## Why the 500 m target is challenging
 
