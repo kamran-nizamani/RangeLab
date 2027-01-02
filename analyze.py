@@ -43,6 +43,8 @@ def summarize(rows):
     audio = defaultdict(Counter)
     ble = defaultdict(lambda: {"reads": 0, "values": [], "sessions": set()})
     audio_sessions = set()
+    ble_sessions = {}
+    ble_samples = set()
     for record, r in enumerate(rows, 2):
         if r["type"] == "audio":
             session = r.get("session", "")
@@ -57,9 +59,30 @@ def summarize(rows):
             key = (r["device_label"], r["position"], distance)
             audio[key][r["outcome"]] += 1
         elif r["type"] == "ble_sample":
+            # The app records one elapsed-realtime value for each serialized
+            # RSSI callback. UTC can change, so it is not the sample identity.
+            session = r.get("session", "")
+            if not session.strip() or session != session.strip():
+                raise ValueError(f"record {record}: missing or invalid BLE session")
+            elapsed_text = r.get("elapsed_ms", "")
+            if not elapsed_text.isascii() or not elapsed_text.isdecimal():
+                raise ValueError(f"record {record}: invalid BLE elapsed milliseconds")
+            # Android records a nonnegative signed Java long. Avoid huge int
+            # conversions; treat leading zeroes as the same sample identity.
+            digits = elapsed_text.lstrip("0") or "0"
+            if len(digits) > 19 or (len(digits) == 19 and digits > "9223372036854775807"):
+                raise ValueError(f"record {record}: BLE elapsed milliseconds exceed supported range")
+            identity = (session, int(digits))
+            if identity in ble_samples:
+                raise ValueError(f"record {record}: repeated BLE sample identity")
+            ble_samples.add(identity)
+            distance = measured_distance(r["distance_m"], record, optional=True)
+            group = (r["device_label"], distance)
+            if session in ble_sessions and ble_sessions[session] != group:
+                raise ValueError(f"record {record}: conflicting BLE session device or marker")
+            ble_sessions[session] = group
             # Compare actual negotiated modes, keep requested mode visible.
-            key = (r["device_label"], measured_distance(r["distance_m"], record, optional=True),
-                   r["requested_phy"], r["tx_phy"], r["rx_phy"])
+            key = (*group, r["requested_phy"], r["tx_phy"], r["rx_phy"])
             entry=ble[key]; entry["reads"]+=1;entry["sessions"].add(r["session"])
             try:
                 value=int(r["rssi_dbm"])

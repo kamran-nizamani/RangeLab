@@ -13,14 +13,14 @@ class AnalysisCheck(unittest.TestCase):
         a,b=summarize([])
         self.assertFalse(a);self.assertFalse(b)
     def test_optional_marker(self):
-        _,b=summarize([dict(device_label="Sensor",distance_m="",session="A",type="ble_sample",requested_phy="None",tx_phy="Unknown",rx_phy="Unknown",rssi_dbm="-68",status="0")])
+        _,b=summarize([dict(device_label="Sensor",distance_m="",session="A",type="ble_sample",elapsed_ms="1000",requested_phy="None",tx_phy="Unknown",rx_phy="Unknown",rssi_dbm="-68",status="0")])
         self.assertEqual(b[("Sensor",-1,"None","Unknown","Unknown")]["values"],[-68])
     def test_results(self):
         common=dict(device_label='My test',distance_m='20',position='Table',session='A')
         audio=dict(common,type='audio',outcome='Clear to farthest marker')
         invalid=dict(audio,session='discarded',outcome='Invalid test')
-        sample=dict(common,session='BLE',type='ble_sample',requested_phy='Coded',tx_phy='1M',rx_phy='1M',rssi_dbm='-80',status='0')
-        missing=dict(sample,rssi_dbm='',status='1')
+        sample=dict(common,session='BLE',type='ble_sample',elapsed_ms='1000',requested_phy='Coded',tx_phy='1M',rx_phy='1M',rssi_dbm='-80',status='0')
+        missing=dict(sample,elapsed_ms='2000',rssi_dbm='',status='1')
         a,b=summarize([audio,invalid,sample,missing])
         self.assertEqual(sum(next(iter(a.values())).values()),1)
         self.assertEqual(next(iter(b.values()))['values'],[-80])
@@ -89,6 +89,43 @@ class AnalysisCheck(unittest.TestCase):
         for label, rows, header, suffix in cases:
             with self.subTest(case=label):
                 self.assert_rejected(self.run_cli(rows, header=header, suffix=suffix))
+
+    def test_duplicate_or_conflicting_ble_samples(self):
+        first = self.ble_row()
+        cases = [
+            ("repeat", [first, first]),
+            ("different RSSI", [first, first | {"rssi_dbm": "-90"}]),
+            ("different mode", [first, first | {"tx_phy": "Coded"}]),
+            ("different wall clock", [first, first | {"utc_ms": "999"}]),
+            ("numeric alias", [first, first | {"elapsed_ms": "01000"}]),
+            ("device changed", [first, first | {"elapsed_ms": "2000", "device_label": "Other"}]),
+            ("distance changed", [first, first | {"elapsed_ms": "2000", "distance_m": "20"}]),
+        ]
+        for label, rows in cases:
+            with self.subTest(case=label):
+                self.assert_rejected(self.run_cli(rows))
+
+    def test_ble_requires_session_and_elapsed_identity(self):
+        for session in ("", " ", " B", "B "):
+            with self.subTest(session=session):
+                self.assert_rejected(self.run_cli([self.ble_row() | {"session": session}]))
+        for elapsed in ("", "-1", "+1", "1.5", "NaN", " 1", "１", "9223372036854775808"):
+            with self.subTest(elapsed=elapsed):
+                self.assert_rejected(self.run_cli([self.ble_row() | {"elapsed_ms": elapsed}]))
+
+    def test_ble_distinct_samples_and_mode_changes(self):
+        first = self.ble_row("20")
+        second = first | {"elapsed_ms": "2000", "utc_ms": "99", "distance_m": "20.0", "rssi_dbm": "-80"}
+        third = first | {"elapsed_ms": "3000", "tx_phy": "Coded", "rx_phy": "Coded"}
+        missing = first | {"elapsed_ms": "4000", "rssi_dbm": "", "status": "1"}
+        other = first | {"session": "C"}
+        result = self.run_cli([first, second, third, missing, other])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("3/4 valid reads | median -70 dBm | 2 sessions", result.stdout)
+        self.assertIn("1/1 valid reads | median -70 dBm | 1 sessions", result.stdout)
+        # Identical elapsed values in different sessions are not duplicates.
+        self.assertIn("20 m", result.stdout)
+        self.assertEqual(self.run_cli([first | {"elapsed_ms": "0"}]).returncode, 0)
 
     def test_distinct_sessions_and_nearer_loss(self):
         rows = [self.audio_row(session=f"trial{i}") for i in range(3)]
